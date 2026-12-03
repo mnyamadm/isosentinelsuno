@@ -3,26 +3,6 @@ import { Navigate, useLocation } from 'react-router-dom';
 import { Loader2, ShieldAlert } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 
-export const RequireAuth = ({ children }: { children: React.ReactNode }) => {
-  const { user, loading } = useAuth();
-  const location = useLocation();
-
-  if (loading) {
-    return (
-      <div className="min-h-screen flex flex-col items-center justify-center bg-cyber-bg text-gray-300">
-        <Loader2 className="w-10 h-10 text-cyber-cyan animate-spin mb-4" />
-        <p className="text-xs font-mono uppercase tracking-widest text-gray-500">Verifying Identity...</p>
-      </div>
-    );
-  }
-
-  if (!user) {
-    return <Navigate to="/login" state={{ from: location.pathname }} replace />;
-  }
-
-  return <>{children}</>;
-};
-
 export const RequireAdmin = ({ children }: { children: React.ReactNode }) => {
   const { user, isAdmin, loading } = useAuth();
   const location = useLocation();

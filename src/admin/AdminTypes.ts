@@ -8,7 +8,6 @@ export type AdminSection =
   | 'media'
   | 'videos'
   | 'assessments'
-  | 'students'
   | 'progress'
   | 'certificates'
   | 'messages'
@@ -26,21 +25,20 @@ export interface AdminNavItem {
 
 export const ADMIN_NAV_ITEMS: AdminNavItem[] = [
   { id: 'overview', label: 'Dashboard Overview', group: 'Command' },
+  { id: 'editor', label: 'Topic Studio', group: 'Curriculum' },
+  { id: 'lessons', label: 'Topics & Subtopics', group: 'Curriculum' },
   { id: 'categories', label: 'Categories', group: 'Curriculum' },
   { id: 'courses', label: 'Courses', group: 'Curriculum' },
-  { id: 'lessons', label: 'Lessons / Notes', group: 'Curriculum' },
-  { id: 'editor', label: 'Notes Studio (Editor)', group: 'Curriculum' },
-  { id: 'documents', label: 'Lesson Documents', group: 'Assets' },
+  { id: 'documents', label: 'Documents Vault', group: 'Assets' },
   { id: 'media', label: 'Media Library', group: 'Assets' },
   { id: 'videos', label: 'Tutorial Videos', group: 'Assets' },
   { id: 'assessments', label: 'Quizzes & Exams', group: 'Assessment' },
-  { id: 'students', label: 'Students', group: 'Assessment' },
-  { id: 'progress', label: 'Student Progress', group: 'Assessment' },
+  { id: 'progress', label: 'Quiz Telemetry', group: 'Assessment' },
   { id: 'certificates', label: 'Certificates', group: 'Assessment' },
   { id: 'messages', label: 'Contact Messages', group: 'Operations' },
-  { id: 'notifications', label: 'Notifications', group: 'Operations' },
+  { id: 'notifications', label: 'Announcements', group: 'Operations' },
   { id: 'logs', label: 'Activity Logs', group: 'Operations' },
   { id: 'site-settings', label: 'Website Settings', group: 'System' },
-  { id: 'admin-settings', label: 'Admin Roles & Setup', group: 'System' },
+  { id: 'admin-settings', label: 'Admin Roles & Backups', group: 'System' },
   { id: 'logout', label: 'Sign Out', group: 'System' },
 ];

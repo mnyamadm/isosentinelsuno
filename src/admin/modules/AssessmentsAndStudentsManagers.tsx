@@ -412,49 +412,79 @@ export const StudentsManager = ({
 };
 
 export const StudentProgressView = ({
-  students,
-  progressList,
   attempts,
 }: {
-  students: UserProfile[];
-  progressList: StudentProgressRecord[];
   attempts: AssessmentAttempt[];
 }) => {
+  const passedCount = attempts.filter((a) => a.passed).length;
+  const avgScore =
+    attempts.length > 0
+      ? Math.round(attempts.reduce((acc, item) => acc + (item.percentage || 0), 0) / attempts.length)
+      : 0;
+
   return (
     <div className="space-y-6">
       <div>
         <h2 className="text-xl font-black text-white uppercase flex items-center gap-2">
-          <TrendingUp className="w-5 h-5 text-cyber-cyan" /> Student Progress &amp; Attempt Telemetry
+          <TrendingUp className="w-5 h-5 text-cyber-cyan" /> Public Assessment Attempts &amp; Telemetry
         </h2>
-        <p className="text-xs text-gray-400">Live lesson completion counts and server-graded assessment attempts.</p>
+        <p className="text-xs text-gray-400">
+          Server-graded quiz submissions from public visitors and administrators ({attempts.length} total attempts).
+        </p>
       </div>
 
-      <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-        {progressList.map((prog) => {
-          const user = students.find((u) => u.uid === prog.studentId);
-          const userAttempts = attempts.filter((a) => a.studentId === prog.studentId);
-          return (
-            <div key={prog.id} className="glass border border-white/10 rounded-2xl p-5">
-              <div className="text-sm font-bold text-white">{user?.fullName || prog.studentId}</div>
-              <div className="text-xs font-mono text-gray-400 mb-3">{user?.email || 'Registered Learner'}</div>
-              <div className="grid grid-cols-3 gap-2 text-center">
-                <div className="p-2.5 rounded-xl bg-white/5">
-                  <div className="text-lg font-black text-cyber-cyan">{prog.completedLessonIds?.length || 0}</div>
-                  <div className="text-[10px] font-mono text-gray-500 uppercase">Lessons</div>
+      <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+        <div className="glass border border-white/10 rounded-2xl p-5">
+          <div className="text-2xl font-black font-mono text-cyber-cyan">{attempts.length}</div>
+          <div className="text-[11px] font-mono uppercase text-gray-400 mt-1">Total Attempts</div>
+        </div>
+        <div className="glass border border-white/10 rounded-2xl p-5">
+          <div className="text-2xl font-black font-mono text-emerald-400">{passedCount}</div>
+          <div className="text-[11px] font-mono uppercase text-gray-400 mt-1">Passing Submissions</div>
+        </div>
+        <div className="glass border border-white/10 rounded-2xl p-5">
+          <div className="text-2xl font-black font-mono text-white">{avgScore}%</div>
+          <div className="text-[11px] font-mono uppercase text-gray-400 mt-1">Average Score</div>
+        </div>
+      </div>
+
+      {attempts.length === 0 ? (
+        <div className="glass border border-white/10 rounded-2xl p-10 text-center text-xs text-gray-500">
+          No assessment attempts recorded yet.
+        </div>
+      ) : (
+        <div className="space-y-3">
+          {attempts.slice(0, 50).map((att) => (
+            <div
+              key={att.id}
+              className="glass border border-white/10 rounded-2xl p-4 flex flex-wrap items-center justify-between gap-4"
+            >
+              <div>
+                <div className="flex items-center gap-2">
+                  <span
+                    className={cn(
+                      'text-[10px] font-mono uppercase px-2 py-0.5 rounded',
+                      att.passed ? 'bg-emerald-500/15 text-emerald-300' : 'bg-red-500/15 text-red-300'
+                    )}
+                  >
+                    {att.passed ? 'Passed' : 'Failed'}
+                  </span>
+                  <span className="text-sm font-bold text-white">{att.assessmentTitle || att.assessmentId}</span>
                 </div>
-                <div className="p-2.5 rounded-xl bg-white/5">
-                  <div className="text-lg font-black text-emerald-400">{prog.passedAssessmentIds?.length || 0}</div>
-                  <div className="text-[10px] font-mono text-gray-500 uppercase">Passed</div>
+                <div className="text-xs font-mono text-gray-400 mt-1">
+                  Visitor: {att.studentId} • Attempt #{att.attemptNumber} • Time: {att.timeTaken || 0}s
                 </div>
-                <div className="p-2.5 rounded-xl bg-white/5">
-                  <div className="text-lg font-black text-white">{userAttempts.length}</div>
-                  <div className="text-[10px] font-mono text-gray-500 uppercase">Attempts</div>
+              </div>
+              <div className="text-right">
+                <div className="text-lg font-black font-mono text-cyber-cyan">{att.percentage}%</div>
+                <div className="text-[10px] font-mono text-gray-500">
+                  {att.submittedAt ? new Date(att.submittedAt).toLocaleString() : ''}
                 </div>
               </div>
             </div>
-          );
-        })}
-      </div>
+          ))}
+        </div>
+      )}
     </div>
   );
 };

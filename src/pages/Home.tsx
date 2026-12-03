@@ -17,7 +17,7 @@ import {
 } from 'lucide-react';
 import { Link } from 'react-router-dom';
 import { useContent } from '../context/ContentContext';
-import { useProgress } from '../lib/progress';
+import { countValidCompletedNotes, countValidPassedQuizzes, useProgress } from '../lib/progress';
 import { useAuth } from '../context/AuthContext';
 
 const ICONS = {
@@ -35,9 +35,12 @@ export const Home = () => {
   const progress = useProgress();
   const { isAdmin } = useAuth();
 
+  const notesReadCount = countValidCompletedNotes(progress.completedNotes, lessons);
+  const quizzesPassedCount = countValidPassedQuizzes(progress.passedQuizzes, lessons, assessments);
+
   const stats = [
-    { label: 'Notes Read', value: progress.completedNotes.length, total: lessons.length, icon: BookOpen },
-    { label: 'Quizzes Passed', value: progress.passedQuizzes.length, total: assessments.length, icon: CheckCircle2 },
+    { label: 'Notes Read', value: notesReadCount, total: lessons.length, icon: BookOpen },
+    { label: 'Quizzes Passed', value: quizzesPassedCount, total: assessments.length, icon: CheckCircle2 },
     { label: 'Certificates', value: progress.certificatesEarned.length, total: progress.certificatesEarned.length, icon: Award },
   ];
 

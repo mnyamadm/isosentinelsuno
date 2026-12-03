@@ -1,29 +1,31 @@
 import crypto from 'crypto';
 import { NextFunction, Request, Response } from 'express';
-import { db, safeJsonParse } from '../db/sqlite.js';
+import { env } from '../config/env.js';
+import { db } from '../db/sqlite.js';
 
 export const SESSION_COOKIE_NAME = 'iso_session';
 const SESSION_TTL_MS = 1000 * 60 * 60 * 24 * 7; // 7 days
-const EPHEMERAL_SESSION_KEY = crypto.randomBytes(32).toString('hex');
-
-function getSessionSecret(): string {
-  return process.env.SESSION_SECRET || EPHEMERAL_SESSION_KEY;
-}
 
 export interface AuthUser {
   uid: string;
   email: string;
   name: string;
   picture?: string;
-  role: 'student' | 'admin' | 'instructor' | 'content_editor';
-  isAdmin: boolean;
-  accountStatus: 'active' | 'suspended';
+  role: 'admin' | 'instructor' | 'content_editor';
+  isAdmin: true;
+  accountStatus: 'active';
   bio?: string;
-  enrolledCourseIds: string[];
 }
 
 export interface AuthedRequest extends Request {
   authUser?: AuthUser;
+}
+
+export function timingSafeSecretMatch(provided: string, expected: string): boolean {
+  if (!provided || !expected) return false;
+  const a = crypto.createHash('sha256').update(provided).digest();
+  const b = crypto.createHash('sha256').update(expected).digest();
+  return crypto.timingSafeEqual(a, b);
 }
 
 export function hashPassword(password: string): string {
@@ -63,7 +65,7 @@ export function createSessionToken(uid: string, email: string): string {
     exp: now + SESSION_TTL_MS,
   };
   const body = Buffer.from(JSON.stringify(payload), 'utf-8').toString('base64url');
-  const sig = crypto.createHmac('sha256', getSessionSecret()).update(body).digest('base64url');
+  const sig = crypto.createHmac('sha256', env.SESSION_SECRET).update(body).digest('base64url');
   return `${body}.${sig}`;
 }
 
@@ -72,7 +74,7 @@ export function verifySessionToken(token: string): TokenPayload | null {
   if (parts.length !== 2) return null;
   const [body, sig] = parts;
   if (!body || !sig) return null;
-  const expected = crypto.createHmac('sha256', getSessionSecret()).update(body).digest('base64url');
+  const expected = crypto.createHmac('sha256', env.SESSION_SECRET).update(body).digest('base64url');
   try {
     const sigBuf = Buffer.from(sig);
     const expBuf = Buffer.from(expected);
@@ -137,42 +139,40 @@ function passesCsrfCheck(req: Request): boolean {
   return false;
 }
 
-export function setSessionCookie(res: Response, token: string): void {
+export function setSessionCookie(req: Request, res: Response, token: string): void {
+  const isHttps = req.secure || req.headers['x-forwarded-proto'] === 'https' || env.isProduction;
   res.cookie(SESSION_COOKIE_NAME, token, {
     httpOnly: true,
-    secure: true,
-    sameSite: 'none',
-    partitioned: true,
+    secure: isHttps,
+    sameSite: isHttps ? 'none' : 'lax',
+    ...(isHttps ? { partitioned: true } : {}),
     maxAge: SESSION_TTL_MS,
     path: '/',
   });
 }
 
-export function clearSessionCookie(res: Response): void {
+export function clearSessionCookie(req: Request, res: Response): void {
+  const isHttps = req.secure || req.headers['x-forwarded-proto'] === 'https' || env.isProduction;
   res.clearCookie(SESSION_COOKIE_NAME, {
     httpOnly: true,
-    secure: true,
-    sameSite: 'none',
-    partitioned: true,
+    secure: isHttps,
+    sameSite: isHttps ? 'none' : 'lax',
+    ...(isHttps ? { partitioned: true } : {}),
     path: '/',
   });
 }
 
-function resolveUserByUid(uid: string): AuthUser | null {
+function resolveAdminByUid(uid: string): AuthUser | null {
   const userRow = db
-    .prepare(
-      'SELECT uid, fullName, email, photoURL, role, accountStatus, bio, enrolledCourseIds FROM users WHERE uid = ?'
-    )
+    .prepare('SELECT uid, fullName, email, photoURL, accountStatus, bio FROM users WHERE uid = ?')
     .get(uid) as
     | {
         uid: string;
         fullName: string;
         email: string;
         photoURL: string;
-        role: string;
         accountStatus: string;
         bio: string;
-        enrolledCourseIds: string;
       }
     | undefined;
 
@@ -184,23 +184,19 @@ function resolveUserByUid(uid: string): AuthUser | null {
     .prepare("SELECT role, status FROM admins WHERE uid = ? AND status = 'active'")
     .get(uid) as { role: 'admin' | 'instructor' | 'content_editor'; status: string } | undefined;
 
-  const isAdmin = Boolean(adminRow);
-  const resolvedRole: AuthUser['role'] = adminRow
-    ? adminRow.role
-    : userRow.role === 'admin' || userRow.role === 'instructor' || userRow.role === 'content_editor'
-    ? 'student'
-    : 'student';
+  if (!adminRow) {
+    return null;
+  }
 
   return {
     uid: userRow.uid,
     email: userRow.email,
     name: userRow.fullName || userRow.email.split('@')[0],
     picture: userRow.photoURL || '',
-    role: resolvedRole,
-    isAdmin,
+    role: adminRow.role,
+    isAdmin: true,
     accountStatus: 'active',
     bio: userRow.bio || '',
-    enrolledCourseIds: safeJsonParse<string[]>(userRow.enrolledCourseIds, []),
   };
 }
 
@@ -212,17 +208,17 @@ export async function optionalAuth(req: AuthedRequest, _res: Response, next: Nex
   const payload = verifySessionToken(token);
   if (!payload) return next();
 
-  const authUser = resolveUserByUid(payload.uid);
-  if (authUser) {
-    req.authUser = authUser;
+  const adminUser = resolveAdminByUid(payload.uid);
+  if (adminUser) {
+    req.authUser = adminUser;
   }
   return next();
 }
 
-export async function requireAuth(req: AuthedRequest, res: Response, next: NextFunction) {
+export async function requireAdmin(req: AuthedRequest, res: Response, next: NextFunction) {
   const { token, viaCookie } = extractRequestToken(req);
   if (!token) {
-    return res.status(401).json({ error: 'Authentication required. Please sign in.' });
+    return res.status(401).json({ error: 'Administrator authentication required.' });
   }
   if (viaCookie && !passesCsrfCheck(req)) {
     return res.status(403).json({ error: 'Request failed origin/CSRF validation.' });
@@ -230,25 +226,16 @@ export async function requireAuth(req: AuthedRequest, res: Response, next: NextF
 
   const payload = verifySessionToken(token);
   if (!payload) {
-    return res.status(401).json({ error: 'Invalid or expired session token.' });
+    return res.status(401).json({ error: 'Invalid or expired administrator session.' });
   }
 
-  const authUser = resolveUserByUid(payload.uid);
-  if (!authUser) {
-    return res.status(403).json({ error: 'Account is suspended or no longer active.' });
+  const adminUser = resolveAdminByUid(payload.uid);
+  if (!adminUser) {
+    return res.status(403).json({ error: 'Active administrator privileges required.' });
   }
 
-  req.authUser = authUser;
+  req.authUser = adminUser;
   return next();
-}
-
-export async function requireAdmin(req: AuthedRequest, res: Response, next: NextFunction) {
-  return requireAuth(req, res, () => {
-    if (!req.authUser?.isAdmin) {
-      return res.status(403).json({ error: 'Administrator privileges required for this operation.' });
-    }
-    return next();
-  });
 }
 
 const rateBuckets = new Map<string, { count: number; resetAt: number }>();

@@ -9,14 +9,20 @@ import {
   Category,
   CertificateRecord,
   ContactMessage,
+  ContentVersion,
   Course,
   Lesson,
   MediaItem,
   StorageFolder,
   StudentProgressRecord,
+  Subtopic,
+  TopicSearchParams,
+  TopicSearchResult,
+  UploadFolder,
   UserProfile,
   VideoItem,
 } from '../types/lms';
+import { removeLessonFromProgress } from '../lib/progress';
 
 export const DEFAULT_SITE_SETTINGS: AppSettings = {
   platformName: 'ISOSENTINEL',
@@ -87,50 +93,91 @@ export async function apiRequest<T = unknown>(
 
 // ==================== LOCAL UPLOAD & MEDIA ====================
 
-const ALLOWED_IMAGE_TYPES = ['image/png', 'image/jpeg', 'image/webp', 'image/gif'];
+const ALLOWED_IMAGE_TYPES = ['image/png', 'image/jpeg', 'image/jpg', 'image/webp', 'image/gif'];
+const ALLOWED_IMAGE_EXT = ['.png', '.jpg', '.jpeg', '.webp', '.gif'];
 const ALLOWED_DOC_TYPES = [
   'application/pdf',
   'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+  'application/vnd.openxmlformats-officedocument.presentationml.presentation',
+  'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
   'application/msword',
   'text/plain',
   'text/markdown',
+  'text/x-markdown',
   'text/csv',
+  'application/csv',
   'application/zip',
+  'application/x-zip-compressed',
 ];
-const ALLOWED_VIDEO_TYPES = ['video/mp4', 'video/webm', 'video/quicktime', 'video/ogg'];
+const ALLOWED_DOC_EXT = ['.pdf', '.docx', '.pptx', '.xlsx', '.doc', '.txt', '.md', '.csv', '.zip'];
+const ALLOWED_VIDEO_TYPES = [
+  'video/mp4',
+  'video/webm',
+  'video/quicktime',
+  'video/ogg',
+  'video/x-m4v',
+  'video/3gpp',
+  'video/x-matroska',
+];
+const ALLOWED_VIDEO_EXT = ['.mp4', '.webm', '.mov', '.ogg', '.m4v', '.3gp', '.mkv'];
 
-export function validateUploadFile(file: File, folder: StorageFolder): string | null {
+function getFileExtension(name: string): string {
+  const dot = name.lastIndexOf('.');
+  return dot >= 0 ? name.slice(dot).toLowerCase() : '';
+}
+
+function isGenericOrAllowedType(fileType: string, allowed: string[]): boolean {
+  const normalized = (fileType || '').toLowerCase().split(';')[0].trim();
+  return !normalized || normalized === 'application/octet-stream' || allowed.includes(normalized);
+}
+
+export function validateUploadFile(file: File, folder: UploadFolder = 'auto'): string | null {
   if (!file) return 'No file selected.';
-  const maxImage = 10 * 1024 * 1024;
+  const maxImage = 15 * 1024 * 1024;
   const maxDoc = 25 * 1024 * 1024;
   const maxVideo = 150 * 1024 * 1024;
+  const ext = getFileExtension(file.name);
+
+  const isImg = ALLOWED_IMAGE_EXT.includes(ext) && isGenericOrAllowedType(file.type, ALLOWED_IMAGE_TYPES);
+  const isDoc = ALLOWED_DOC_EXT.includes(ext) && isGenericOrAllowedType(file.type, ALLOWED_DOC_TYPES);
+  const isVideo = ALLOWED_VIDEO_EXT.includes(ext) && isGenericOrAllowedType(file.type, ALLOWED_VIDEO_TYPES);
+
+  if (folder === 'auto') {
+    if (!isImg && !isDoc && !isVideo) {
+      return 'Unsupported file. Select an image (PNG, JPG, WEBP, GIF), document (PDF, DOCX, PPTX, XLSX, TXT, MD, CSV, ZIP), or video (MP4, MOV, M4V, WebM, OGG, 3GP, MKV).';
+    }
+    if (isVideo && file.size > maxVideo) return 'Video exceeds 150 MB limit.';
+    if (isDoc && file.size > maxDoc) return 'Document exceeds 25 MB limit.';
+    if (isImg && file.size > maxImage) return 'Image exceeds 15 MB limit.';
+    return null;
+  }
 
   if (folder === 'videos') {
-    if (!ALLOWED_VIDEO_TYPES.includes(file.type)) {
-      return 'Only MP4, WebM, OGG, or MOV video files are allowed.';
+    if (!isVideo) {
+      return 'Only MP4, MOV, M4V, WebM, OGG, 3GP, or MKV video files are allowed.';
     }
     if (file.size > maxVideo) return 'Video exceeds 150 MB limit.';
     return null;
   }
 
   if (folder === 'lesson-docs') {
-    if (![...ALLOWED_DOC_TYPES, ...ALLOWED_IMAGE_TYPES].includes(file.type)) {
-      return 'Unsupported document format. Allowed: PDF, DOCX, TXT, MD, CSV, ZIP, or images.';
+    if (!isDoc && !isImg) {
+      return 'Unsupported document format. Allowed: PDF, DOCX, PPTX, XLSX, TXT, MD, CSV, ZIP, or PNG/JPG/WEBP/GIF images.';
     }
     if (file.size > maxDoc) return 'Document exceeds 25 MB limit.';
     return null;
   }
 
-  if (!ALLOWED_IMAGE_TYPES.includes(file.type)) {
+  if (!isImg) {
     return 'Only PNG, JPG, WEBP, or GIF images are allowed.';
   }
-  if (file.size > maxImage) return 'Image exceeds 10 MB limit.';
+  if (file.size > maxImage) return 'Image exceeds 15 MB limit.';
   return null;
 }
 
 export async function uploadFileToStorage(
   file: File,
-  folder: StorageFolder,
+  folder: UploadFolder = 'auto',
   onProgress?: (pct: number) => void
 ): Promise<MediaItem> {
   const err = validateUploadFile(file, folder);
@@ -169,6 +216,55 @@ export async function uploadFileToStorage(
     };
 
     xhr.onerror = () => reject(new Error('Network error while uploading file.'));
+    xhr.send(formData);
+  });
+}
+
+export async function renameMediaItem(id: string, originalName: string): Promise<MediaItem> {
+  return apiRequest<MediaItem>(`/api/media/${id}`, {
+    method: 'PATCH',
+    body: JSON.stringify({ originalName }),
+  });
+}
+
+export async function replaceMediaFile(
+  id: string,
+  file: File,
+  folder: UploadFolder,
+  onProgress?: (pct: number) => void
+): Promise<MediaItem> {
+  const err = validateUploadFile(file, folder);
+  if (err) throw new Error(err);
+
+  const formData = new FormData();
+  formData.append('file', file);
+
+  return new Promise<MediaItem>((resolve, reject) => {
+    const xhr = new XMLHttpRequest();
+    xhr.open('POST', `/api/media/${encodeURIComponent(id)}/replace`, true);
+    xhr.withCredentials = true;
+    xhr.setRequestHeader('X-Requested-With', 'ISOSENTINEL');
+    if (inMemoryAuthToken) {
+      xhr.setRequestHeader('Authorization', `Bearer ${inMemoryAuthToken}`);
+    }
+    xhr.upload.onprogress = (ev) => {
+      if (onProgress && ev.lengthComputable && ev.total > 0) {
+        onProgress(Math.round((ev.loaded / ev.total) * 100));
+      }
+    };
+    xhr.onload = () => {
+      try {
+        const parsed = JSON.parse(xhr.responseText || '{}');
+        if (xhr.status >= 200 && xhr.status < 300) {
+          resolve(parsed as MediaItem);
+        } else {
+          reject(new Error(parsed.error || `Replacement failed with status ${xhr.status}`));
+        }
+      } catch {
+        reject(new Error('Unexpected replacement response from server.'));
+      }
+    };
+    xhr.onerror = () => reject(new Error('Network error while replacing file.'));
     xhr.send(formData);
   });
 }
@@ -318,17 +414,123 @@ export async function deleteCourse(id: string): Promise<void> {
   notifyContentUpdated();
 }
 
-export async function saveLesson(payload: Partial<Lesson>, isNew: boolean): Promise<Lesson> {
+export async function saveLesson(
+  payload: Partial<Lesson> & { isAutoSave?: boolean; saveVersion?: boolean; changeSummary?: string },
+  isNew: boolean
+): Promise<Lesson> {
   const res = isNew
     ? await apiRequest<Lesson>('/api/lessons', { method: 'POST', body: JSON.stringify(payload) })
     : await apiRequest<Lesson>(`/api/lessons/${payload.id}`, { method: 'PATCH', body: JSON.stringify(payload) });
+  if (!payload.isAutoSave) {
+    notifyContentUpdated();
+  }
+  return res;
+}
+
+export async function duplicateLesson(id: string): Promise<Lesson> {
+  const res = await apiRequest<Lesson>(`/api/lessons/${encodeURIComponent(id)}/duplicate`, { method: 'POST' });
   notifyContentUpdated();
   return res;
 }
 
 export async function deleteLessonRecord(id: string): Promise<void> {
   await apiRequest(`/api/lessons/${id}`, { method: 'DELETE' });
+  removeLessonFromProgress(id);
   notifyContentUpdated();
+}
+
+export async function searchTopics(params: TopicSearchParams): Promise<TopicSearchResult> {
+  const qs = new URLSearchParams();
+  if (params.scope) qs.set('scope', params.scope);
+  if (params.q) qs.set('q', params.q);
+  if (params.status) qs.set('status', params.status);
+  if (params.categoryId) qs.set('categoryId', params.categoryId);
+  if (params.difficulty) qs.set('difficulty', params.difficulty);
+  if (params.recentDays) qs.set('recentDays', String(params.recentDays));
+  if (params.sort) qs.set('sort', params.sort);
+  if (params.page) qs.set('page', String(params.page));
+  if (params.limit) qs.set('limit', String(params.limit));
+  return apiRequest<TopicSearchResult>(`/api/topics/search?${qs.toString()}`, {
+    requireAuthToken: params.scope === 'all',
+  });
+}
+
+export async function fetchSubtopics(lessonId: string): Promise<Subtopic[]> {
+  return apiRequest<Subtopic[]>(`/api/lessons/${encodeURIComponent(lessonId)}/subtopics`);
+}
+
+export async function createSubtopic(lessonId: string, payload: Partial<Subtopic>): Promise<Subtopic> {
+  const res = await apiRequest<Subtopic>(`/api/lessons/${encodeURIComponent(lessonId)}/subtopics`, {
+    method: 'POST',
+    body: JSON.stringify(payload),
+  });
+  notifyContentUpdated();
+  return res;
+}
+
+export async function updateSubtopic(
+  id: string,
+  payload: Partial<Subtopic> & { isAutoSave?: boolean; saveVersion?: boolean; changeSummary?: string }
+): Promise<Subtopic> {
+  const res = await apiRequest<Subtopic>(`/api/subtopics/${encodeURIComponent(id)}`, {
+    method: 'PATCH',
+    body: JSON.stringify(payload),
+  });
+  if (!payload.isAutoSave) {
+    notifyContentUpdated();
+  }
+  return res;
+}
+
+export async function deleteSubtopic(id: string): Promise<void> {
+  await apiRequest(`/api/subtopics/${encodeURIComponent(id)}`, { method: 'DELETE' });
+  notifyContentUpdated();
+}
+
+export async function moveSubtopic(
+  id: string,
+  targetLessonId: string,
+  targetParentSubtopicId: string | null = null
+): Promise<Subtopic> {
+  const res = await apiRequest<Subtopic>(`/api/subtopics/${encodeURIComponent(id)}/move`, {
+    method: 'POST',
+    body: JSON.stringify({ targetLessonId, targetParentSubtopicId }),
+  });
+  notifyContentUpdated();
+  return res;
+}
+
+export async function duplicateSubtopic(id: string): Promise<Subtopic> {
+  const res = await apiRequest<Subtopic>(`/api/subtopics/${encodeURIComponent(id)}/duplicate`, {
+    method: 'POST',
+  });
+  notifyContentUpdated();
+  return res;
+}
+
+export async function reorderSubtopics(
+  lessonId: string,
+  items: Array<{ id: string; parentSubtopicId: string | null; sortOrder: number }>
+): Promise<Subtopic[]> {
+  const res = await apiRequest<Subtopic[]>(`/api/lessons/${encodeURIComponent(lessonId)}/subtopics/reorder`, {
+    method: 'POST',
+    body: JSON.stringify({ items }),
+  });
+  notifyContentUpdated();
+  return res;
+}
+
+export async function fetchContentVersions(entityType: 'lesson' | 'subtopic', entityId: string): Promise<ContentVersion[]> {
+  return apiRequest<ContentVersion[]>(`/api/versions/${entityType}/${encodeURIComponent(entityId)}`);
+}
+
+export async function restoreContentVersion(versionId: string): Promise<{ restoredType: 'lesson' | 'subtopic'; entity: Lesson | Subtopic }> {
+  const res = await apiRequest<{ restoredType: 'lesson' | 'subtopic'; entity: Lesson | Subtopic }>(
+    `/api/versions/${encodeURIComponent(versionId)}/restore`,
+    { method: 'POST' }
+  );
+  notifyContentUpdated();
+  return res;
 }
 
 export async function saveVideo(payload: Partial<VideoItem>, isNew: boolean): Promise<VideoItem> {
@@ -358,6 +560,7 @@ export async function saveAssessmentWithQuestions(
 
 export async function deleteAssessment(id: string): Promise<void> {
   await apiRequest(`/api/assessments/${id}`, { method: 'DELETE' });
+  removeLessonFromProgress(id);
   notifyContentUpdated();
 }
 
@@ -470,6 +673,20 @@ export async function removeAdminMember(uid: string): Promise<void> {
   await apiRequest(`/api/admins/${uid}`, { method: 'DELETE' });
 }
 
-export async function enrollInCourse(courseId: string): Promise<void> {
-  await apiRequest(`/api/courses/${courseId}/enroll`, { method: 'POST' });
+export interface DatabaseBackupInfo {
+  fileName: string;
+  size: number;
+  createdAt: string;
+}
+
+export async function fetchBackups(): Promise<DatabaseBackupInfo[]> {
+  return apiRequest<DatabaseBackupInfo[]>('/api/admin/backups');
+}
+
+export async function triggerBackup(): Promise<DatabaseBackupInfo> {
+  return apiRequest<DatabaseBackupInfo>('/api/admin/backups', { method: 'POST' });
+}
+
+export async function fetchLessonById(idOrSlug: string): Promise<Lesson> {
+  return apiRequest<Lesson>(`/api/lessons/${encodeURIComponent(idOrSlug)}`);
 }

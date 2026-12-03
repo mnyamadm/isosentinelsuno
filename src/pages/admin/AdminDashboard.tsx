@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
-import { ArrowLeft, Menu, Shield, X } from 'lucide-react';
+import { AlertTriangle, ArrowLeft, Menu, Shield, X } from 'lucide-react';
 import { ADMIN_NAV_ITEMS, AdminSection } from '../../admin/AdminTypes';
 import { useAuth } from '../../context/AuthContext';
 import {
@@ -12,8 +12,6 @@ import {
   ContactMessage,
   Lesson,
   MediaItem,
-  StudentProgressRecord,
-  UserProfile,
 } from '../../types/lms';
 import {
   fetchActivityLogs,
@@ -21,8 +19,6 @@ import {
   fetchAllAttempts,
   fetchAllCertificates,
   fetchAllMedia,
-  fetchAllStudentProgress,
-  fetchAllUsers,
   fetchContactMessages,
   fetchNotifications,
 } from '../../services/lmsService';
@@ -38,7 +34,6 @@ import {
   AssessmentsManager,
   CertificatesManager,
   StudentProgressView,
-  StudentsManager,
 } from '../../admin/modules/AssessmentsAndStudentsManagers';
 import {
   ActivityLogsView,
@@ -56,10 +51,10 @@ export const AdminDashboard = () => {
   const [section, setSection] = useState<AdminSection>('overview');
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const [editingLesson, setEditingLesson] = useState<Lesson | null>(null);
+  const [studioDirty, setStudioDirty] = useState(false);
+  const [pendingSection, setPendingSection] = useState<AdminSection | null>(null);
 
   const [media, setMedia] = useState<MediaItem[]>([]);
-  const [students, setStudents] = useState<UserProfile[]>([]);
-  const [progressList, setProgressList] = useState<StudentProgressRecord[]>([]);
   const [attempts, setAttempts] = useState<AssessmentAttempt[]>([]);
   const [certificates, setCertificates] = useState<CertificateRecord[]>([]);
   const [messages, setMessages] = useState<ContactMessage[]>([]);
@@ -68,10 +63,8 @@ export const AdminDashboard = () => {
   const [admins, setAdmins] = useState<AdminRecord[]>([]);
 
   const loadOperationalData = useCallback(async () => {
-    const [m, u, p, att, c, msg, ntf, l, adm] = await Promise.all([
+    const [m, att, c, msg, ntf, l, adm] = await Promise.all([
       fetchAllMedia().catch(() => []),
-      fetchAllUsers().catch(() => []),
-      fetchAllStudentProgress().catch(() => []),
       fetchAllAttempts().catch(() => []),
       fetchAllCertificates().catch(() => []),
       fetchContactMessages().catch(() => []),
@@ -80,8 +73,6 @@ export const AdminDashboard = () => {
       fetchAdmins().catch(() => []),
     ]);
     setMedia(m);
-    setStudents(u);
-    setProgressList(p);
     setAttempts(att);
     setCertificates(c);
     setMessages(msg);
@@ -94,8 +85,9 @@ export const AdminDashboard = () => {
     void loadOperationalData();
   }, [loadOperationalData]);
 
-  const handleSelectSection = async (next: AdminSection) => {
+  const executeSectionSwitch = async (next: AdminSection) => {
     setSidebarOpen(false);
+    setStudioDirty(false);
     if (next === 'logout') {
       await logout();
       navigate('/admin/login', { replace: true });
@@ -105,6 +97,20 @@ export const AdminDashboard = () => {
       setEditingLesson(null);
     }
     setSection(next);
+  };
+
+  const handleSelectSection = async (next: AdminSection) => {
+    if (section === 'editor' && studioDirty && next !== 'editor') {
+      setPendingSection(next);
+      return;
+    }
+    await executeSectionSwitch(next);
+  };
+
+  const openTopicInStudio = (lesson: Lesson | null) => {
+    setEditingLesson(lesson);
+    setStudioDirty(false);
+    setSection('editor');
   };
 
   const groups = Array.from(new Set(ADMIN_NAV_ITEMS.map((i) => i.group)));
@@ -119,7 +125,7 @@ export const AdminDashboard = () => {
       {/* Responsive Sidebar */}
       <aside
         className={cn(
-          'fixed lg:static inset-y-0 left-0 z-50 w-72 bg-[#060d1d] border-r border-white/10 flex flex-col transition-transform duration-200',
+          'fixed lg:static inset-y-0 left-0 z-50 w-64 bg-[#060d1d] border-r border-white/10 flex flex-col transition-transform duration-200 shrink-0',
           sidebarOpen ? 'translate-x-0' : '-translate-x-full lg:translate-x-0'
         )}
       >
@@ -136,10 +142,10 @@ export const AdminDashboard = () => {
           </button>
         </div>
 
-        <nav className="flex-1 overflow-y-auto p-4 space-y-5">
+        <nav className="flex-1 overflow-y-auto p-3.5 space-y-5">
           {groups.map((grp) => (
             <div key={grp}>
-              <div className="text-[10px] font-mono uppercase tracking-widest text-gray-500 px-3 mb-2">{grp}</div>
+              <div className="text-[10px] font-mono uppercase tracking-widest text-gray-500 px-3 mb-1.5">{grp}</div>
               <div className="space-y-1">
                 {ADMIN_NAV_ITEMS.filter((i) => i.group === grp).map((item) => (
                   <button
@@ -148,7 +154,7 @@ export const AdminDashboard = () => {
                     className={cn(
                       'w-full text-left px-3 py-2 rounded-xl text-xs font-semibold transition flex items-center justify-between',
                       section === item.id
-                        ? 'bg-cyber-cyan text-cyber-bg font-black shadow-[0_0_15px_rgba(0,242,255,0.25)]'
+                        ? 'bg-cyber-cyan text-cyber-bg font-bold shadow-[0_0_15px_rgba(0,242,255,0.2)]'
                         : item.id === 'logout'
                         ? 'text-red-400 hover:bg-red-500/10'
                         : 'text-gray-300 hover:bg-white/5 hover:text-white'
@@ -170,7 +176,7 @@ export const AdminDashboard = () => {
 
       {/* Main Content */}
       <div className="flex-1 flex flex-col min-w-0">
-        <header className="h-16 border-b border-white/10 bg-[#040916]/80 backdrop-blur-md px-6 flex items-center justify-between sticky top-0 z-30">
+        <header className="h-16 border-b border-white/10 bg-[#040916]/85 backdrop-blur-md px-6 flex items-center justify-between sticky top-0 z-30">
           <div className="flex items-center gap-3">
             <button onClick={() => setSidebarOpen(true)} className="lg:hidden p-2 rounded-lg bg-white/5 text-gray-300">
               <Menu className="w-5 h-5" />
@@ -188,54 +194,88 @@ export const AdminDashboard = () => {
           </Link>
         </header>
 
-        <main className="flex-1 p-6 md:p-8 max-w-7xl w-full mx-auto">
+        <main className={cn('flex-1 p-5 md:p-7 w-full mx-auto', section === 'editor' ? 'max-w-[1600px]' : 'max-w-7xl')}>
           {section === 'overview' && (
             <AdminOverview
-              students={students}
+              attempts={attempts}
               certificates={certificates}
               messages={messages}
               media={media}
               logs={logs}
-              onNavigate={setSection}
+              onNavigate={(s) => void handleSelectSection(s)}
+              onEditTopic={openTopicInStudio}
             />
           )}
           {section === 'categories' && <CategoriesManager />}
           {section === 'courses' && <CoursesManager />}
-          {section === 'lessons' && (
-            <LessonsManager
-              onEditLesson={(lesson) => {
-                setEditingLesson(lesson);
-                setSection('editor');
-              }}
-            />
-          )}
+          {section === 'lessons' && <LessonsManager onEditLesson={openTopicInStudio} />}
           {section === 'editor' && (
             <NotesEditorWorkspace
               lesson={editingLesson}
               onDone={() => {
                 setEditingLesson(null);
+                setStudioDirty(false);
                 setSection('lessons');
               }}
+              onLessonChanged={(saved) => {
+                setEditingLesson(saved);
+                void loadOperationalData();
+              }}
+              onDirtyChange={setStudioDirty}
             />
           )}
           {section === 'documents' && <LibraryManager mode="documents" media={media} onReload={loadOperationalData} />}
           {section === 'media' && <LibraryManager mode="media" media={media} onReload={loadOperationalData} />}
           {section === 'videos' && <VideosManager />}
           {section === 'assessments' && <AssessmentsManager />}
-          {section === 'students' && <StudentsManager students={students} onReload={loadOperationalData} />}
-          {section === 'progress' && (
-            <StudentProgressView students={students} progressList={progressList} attempts={attempts} />
-          )}
+          {section === 'progress' && <StudentProgressView attempts={attempts} />}
           {section === 'certificates' && <CertificatesManager certificates={certificates} onReload={loadOperationalData} />}
           {section === 'messages' && <ContactMessagesManager messages={messages} onReload={loadOperationalData} />}
           {section === 'notifications' && (
-            <NotificationsManager notifications={notifications} students={students} onReload={loadOperationalData} />
+            <NotificationsManager notifications={notifications} onReload={loadOperationalData} />
           )}
           {section === 'logs' && <ActivityLogsView logs={logs} />}
           {section === 'site-settings' && <WebsiteSettingsManager />}
           {section === 'admin-settings' && <AdminSettingsManager admins={admins} onReload={loadOperationalData} />}
         </main>
       </div>
+
+      {/* Unsaved Changes Navigation Guard */}
+      {pendingSection && (
+        <div className="fixed inset-0 z-[95] bg-black/75 backdrop-blur-sm flex items-center justify-center p-4">
+          <div className="w-full max-w-md bg-[#071022] border border-amber-500/30 rounded-2xl p-5 space-y-4 shadow-2xl">
+            <div className="flex items-start gap-3">
+              <AlertTriangle className="w-5 h-5 text-amber-400 shrink-0 mt-0.5" />
+              <div>
+                <h3 className="text-base font-bold text-white">Unsaved Topic Changes</h3>
+                <p className="text-xs text-gray-400 mt-1">
+                  You have unsaved edits in Topic Studio. Stay to save your draft, or discard and switch sections.
+                </p>
+              </div>
+            </div>
+            <div className="flex justify-end gap-2">
+              <button
+                type="button"
+                onClick={() => setPendingSection(null)}
+                className="px-4 py-2 rounded-xl bg-white/5 text-xs font-semibold text-gray-200 hover:bg-white/10"
+              >
+                Stay in Studio
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  const target = pendingSection;
+                  setPendingSection(null);
+                  void executeSectionSwitch(target);
+                }}
+                className="px-4 py-2 rounded-xl bg-red-500 text-white text-xs font-bold"
+              >
+                Discard &amp; Switch
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 };

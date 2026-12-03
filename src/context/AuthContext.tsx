@@ -29,8 +29,12 @@ interface AuthContextValue {
   authError: string | null;
   clearError: () => void;
   loginWithEmail: (email: string, password: string) => Promise<{ isAdmin: boolean }>;
-  registerWithEmail: (fullName: string, email: string, password: string) => Promise<void>;
-  completeAdminBootstrap: (fullName: string, email: string, password: string) => Promise<void>;
+  completeAdminBootstrap: (
+    fullName: string,
+    email: string,
+    password: string,
+    bootstrapSecret: string
+  ) => Promise<void>;
   logout: () => Promise<void>;
   refreshSession: () => Promise<void>;
 }
@@ -43,7 +47,7 @@ function mapPayloadToSessionUser(data: AuthResponsePayload): AuthSessionUser {
     email: data.email,
     displayName: data.profile?.fullName || data.name || data.email.split('@')[0],
     photoURL: data.profile?.photoURL || '',
-    role: data.role || 'student',
+    role: data.role || 'admin',
     isAdmin: Boolean(data.isAdmin),
   };
 }
@@ -56,7 +60,7 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
   const [authError, setAuthError] = useState<string | null>(null);
 
   const applySession = useCallback((data: AuthResponsePayload | null) => {
-    if (!data) {
+    if (!data || !data.isAdmin) {
       setAuthToken(null);
       setUser(null);
       setProfile(null);
@@ -68,7 +72,7 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
     }
     setUser(mapPayloadToSessionUser(data));
     setProfile(data.profile || null);
-    setIsAdmin(Boolean(data.isAdmin));
+    setIsAdmin(true);
   }, []);
 
   const refreshSession = useCallback(async () => {
@@ -87,7 +91,7 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
   const loginWithEmail = async (email: string, password: string) => {
     setAuthError(null);
     try {
-      const data = await apiRequest<AuthResponsePayload>('/api/auth/login', {
+      const data = await apiRequest<AuthResponsePayload>('/api/admin/login', {
         method: 'POST',
         requireAuthToken: false,
         body: JSON.stringify({ email: email.trim(), password }),
@@ -96,36 +100,29 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
       notifyContentUpdated();
       return { isAdmin: Boolean(data.isAdmin) };
     } catch (err) {
-      const message = err instanceof Error ? err.message : 'Sign-in failed.';
+      const message = err instanceof Error ? err.message : 'Administrator sign-in failed.';
       setAuthError(message);
       throw new Error(message);
     }
   };
 
-  const registerWithEmail = async (fullName: string, email: string, password: string) => {
-    setAuthError(null);
-    try {
-      const data = await apiRequest<AuthResponsePayload>('/api/auth/register', {
-        method: 'POST',
-        requireAuthToken: false,
-        body: JSON.stringify({ fullName: fullName.trim(), email: email.trim(), password }),
-      });
-      applySession(data);
-      notifyContentUpdated();
-    } catch (err) {
-      const message = err instanceof Error ? err.message : 'Registration failed.';
-      setAuthError(message);
-      throw new Error(message);
-    }
-  };
-
-  const completeAdminBootstrap = async (fullName: string, email: string, password: string) => {
+  const completeAdminBootstrap = async (
+    fullName: string,
+    email: string,
+    password: string,
+    bootstrapSecret: string
+  ) => {
     setAuthError(null);
     try {
       const data = await apiRequest<AuthResponsePayload>('/api/admin/bootstrap', {
         method: 'POST',
         requireAuthToken: false,
-        body: JSON.stringify({ fullName: fullName.trim(), email: email.trim(), password }),
+        body: JSON.stringify({
+          fullName: fullName.trim(),
+          email: email.trim(),
+          password,
+          bootstrapSecret: bootstrapSecret.trim(),
+        }),
       });
       applySession(data);
       notifyContentUpdated();
@@ -153,7 +150,6 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
         authError,
         clearError: () => setAuthError(null),
         loginWithEmail,
-        registerWithEmail,
         completeAdminBootstrap,
         logout,
         refreshSession,

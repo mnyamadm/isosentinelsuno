@@ -1,34 +1,31 @@
+import { env } from './server/config/env.js';
 import express from 'express';
 import path from 'path';
-import dotenv from 'dotenv';
 import { createServer as createViteServer } from 'vite';
 import { UPLOADS_ROOT } from './server/db/sqlite.js';
 import { apiRouter } from './server/routes/api.js';
-
-dotenv.config();
-
-const PORT = Number(process.env.PORT || 3000);
-const isProduction = process.env.NODE_ENV === 'production';
 
 async function startServer() {
   const app = express();
   app.set('trust proxy', true);
   app.use(express.json({ limit: '5mb' }));
 
-  // Serve locally uploaded media/documents/videos securely without Firebase Storage
+  // Serve locally uploaded media/documents/videos securely without directory indexing or active-script execution
   app.use(
     '/uploads',
     express.static(UPLOADS_ROOT, {
       dotfiles: 'deny',
+      index: false,
       setHeaders: (res) => {
         res.setHeader('X-Content-Type-Options', 'nosniff');
+        res.setHeader('Content-Security-Policy', "default-src 'none'");
       },
     })
   );
 
   app.use('/api', apiRouter);
 
-  if (!isProduction) {
+  if (!env.isProduction) {
     const vite = await createViteServer({
       server: { middlewareMode: true },
       appType: 'spa',
@@ -42,8 +39,8 @@ async function startServer() {
     });
   }
 
-  app.listen(PORT, '0.0.0.0', () => {
-    console.log(`ISOSENTINEL LMS server (SQLite) listening on http://0.0.0.0:${PORT}`);
+  app.listen(env.PORT, '0.0.0.0', () => {
+    console.log(`ISOSENTINEL LMS server (SQLite, ${env.NODE_ENV}) listening on http://0.0.0.0:${env.PORT}`);
   });
 }
 

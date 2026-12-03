@@ -60,8 +60,8 @@ export const CertificateViewer = () => {
         <p className="text-gray-500 mb-8 font-mono text-sm uppercase">
           The requested certificate ID does not exist in the registry.
         </p>
-        <Link to="/dashboard" className="px-6 py-3 bg-cyber-cyan/10 border border-cyber-cyan/20 text-cyber-cyan rounded-xl hover:bg-cyber-cyan hover:text-cyber-bg transition-all font-bold text-xs">
-          RETURN TO DASHBOARD
+        <Link to="/notes" className="px-6 py-3 bg-cyber-cyan/10 border border-cyber-cyan/20 text-cyber-cyan rounded-xl hover:bg-cyber-cyan hover:text-cyber-bg transition-all font-bold text-xs">
+          RETURN TO LEARNING PORTAL
         </Link>
       </div>
     );
@@ -74,11 +74,11 @@ export const CertificateViewer = () => {
       <header className="w-full h-20 border-b border-white/5 bg-black/40 backdrop-blur-md flex items-center justify-between px-8 z-[100] no-print">
         <div className="flex items-center gap-6">
           <button
-            onClick={() => navigate('/dashboard')}
+            onClick={() => navigate('/notes')}
             className="flex items-center gap-2 text-gray-400 hover:text-white transition-colors group text-[10px] font-mono uppercase tracking-widest"
           >
             <ArrowLeft className="w-4 h-4 group-hover:-translate-x-1 transition-transform" />
-            Dashboard
+            Learning Portal
           </button>
           <div className="h-4 w-px bg-white/10" />
           <div className="flex flex-col">

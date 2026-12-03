@@ -11,13 +11,11 @@ import { NotesDetail } from './pages/NotesDetail';
 import { Videos } from './pages/Videos';
 import { Quizzes } from './pages/Quizzes';
 import { Contact } from './pages/Contact';
-import { Dashboard } from './pages/Dashboard';
 import { CertificateViewer } from './pages/CertificateViewer';
 import { VerifyCertificate } from './pages/VerifyCertificate';
-import { StudentAuthPage, StudentProfilePage } from './pages/auth/StudentAuth';
 import { AdminAuthPage } from './pages/admin/AdminAuth';
 import { AdminDashboard } from './pages/admin/AdminDashboard';
-import { RequireAdmin, RequireAuth } from './components/ProtectedRoute';
+import { RequireAdmin } from './components/ProtectedRoute';
 import { ErrorBoundary } from './components/ErrorBoundary';
 import { AuthProvider } from './context/AuthContext';
 import { ContentProvider } from './context/ContentContext';
@@ -89,7 +87,6 @@ function AppContent() {
         <div className={hideChrome ? '' : 'flex-grow'}>
           <Routes>
             <Route path="/" element={<Home />} />
-            <Route path="/dashboard" element={<Dashboard />} />
             <Route path="/notes" element={<Notes />} />
             <Route path="/notes/:id" element={<NotesDetail />} />
             <Route path="/videos" element={<Videos />} />
@@ -98,19 +95,6 @@ function AppContent() {
             <Route path="/certificate/:id" element={<CertificateViewer />} />
             <Route path="/verify-certificate" element={<VerifyCertificate />} />
             <Route path="/verify-certificate/:certificateId" element={<VerifyCertificate />} />
-
-            {/* Student Authentication */}
-            <Route path="/login" element={<StudentAuthPage mode="login" />} />
-            <Route path="/register" element={<StudentAuthPage mode="register" />} />
-            <Route path="/forgot-password" element={<StudentAuthPage mode="forgot" />} />
-            <Route
-              path="/profile"
-              element={
-                <RequireAuth>
-                  <StudentProfilePage />
-                </RequireAuth>
-              }
-            />
 
             {/* Admin Portal & Protected Console */}
             <Route path="/admin/login" element={<AdminAuthPage mode="login" />} />

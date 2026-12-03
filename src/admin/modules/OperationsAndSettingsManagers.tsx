@@ -1,19 +1,22 @@
 import React, { useEffect, useState } from 'react';
-import { Activity, Bell, Check, MessageSquare, Settings, Shield, Trash2 } from 'lucide-react';
+import { Activity, Bell, Check, Database, HardDriveDownload, MessageSquare, Settings, Shield, Trash2 } from 'lucide-react';
 import {
   ActivityLog,
   AdminRecord,
   AppNotification,
   AppSettings,
   ContactMessage,
-  UserProfile,
+  formatBytes,
 } from '../../types/lms';
 import {
+  DatabaseBackupInfo,
   deleteContactMessage,
+  fetchBackups,
   removeAdminMember,
   saveAdminMember,
   savePublicSettings,
   sendNotification,
+  triggerBackup,
   updateContactMessageStatus,
 } from '../../services/lmsService';
 import { useContent } from '../../context/ContentContext';
@@ -82,14 +85,12 @@ export const ContactMessagesManager = ({
 
 export const NotificationsManager = ({
   notifications,
-  students,
   onReload,
 }: {
   notifications: AppNotification[];
-  students: UserProfile[];
   onReload: () => Promise<void>;
 }) => {
-  const [recipientId, setRecipientId] = useState('all');
+  const [recipientId] = useState('all');
   const [title, setTitle] = useState('');
   const [message, setMessage] = useState('');
   const [type, setType] = useState<'info' | 'success' | 'warning' | 'security'>('info');
@@ -113,26 +114,16 @@ export const NotificationsManager = ({
     <div className="space-y-6">
       <div>
         <h2 className="text-xl font-black text-white uppercase flex items-center gap-2">
-          <Bell className="w-5 h-5 text-cyber-cyan" /> Academy Notifications
+          <Bell className="w-5 h-5 text-cyber-cyan" /> Academy Announcements
         </h2>
-        <p className="text-xs text-gray-400">Broadcast announcements to all students or targeted learners.</p>
+        <p className="text-xs text-gray-400">Record internal operational notices and security advisories.</p>
       </div>
 
       <form onSubmit={handleSend} className="glass border border-white/10 rounded-2xl p-6 space-y-4">
-        <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-          <select
-            value={recipientId}
-            onChange={(e) => setRecipientId(e.target.value)}
-            className="bg-black/40 border border-white/10 rounded-xl px-3.5 py-2.5 text-xs text-white"
-          >
-            <option value="all" className="bg-cyber-bg">All Students (Broadcast)</option>
-            {students.map((s) => (
-              <option key={s.uid} value={s.uid} className="bg-cyber-bg">{s.fullName} ({s.email})</option>
-            ))}
-          </select>
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
           <input
             required
-            placeholder="Notification Title"
+            placeholder="Announcement Title"
             value={title}
             onChange={(e) => setTitle(e.target.value)}
             className="bg-black/40 border border-white/10 rounded-xl px-3.5 py-2.5 text-xs text-white"
@@ -270,6 +261,28 @@ export const AdminSettingsManager = ({
   const [role, setRole] = useState<'admin' | 'instructor' | 'content_editor'>('instructor');
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [backups, setBackups] = useState<DatabaseBackupInfo[]>([]);
+  const [backingUp, setBackingUp] = useState(false);
+  const [backupMsg, setBackupMsg] = useState<string | null>(null);
+
+  useEffect(() => {
+    fetchBackups().then(setBackups).catch(() => {});
+  }, []);
+
+  const handleBackup = async () => {
+    setBackingUp(true);
+    setBackupMsg(null);
+    try {
+      const created = await triggerBackup();
+      setBackups((prev) => [created, ...prev]);
+      setBackupMsg(`Created SQLite snapshot "${created.fileName}" (${formatBytes(created.size)}).`);
+      await onReload();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Backup failed.');
+    } finally {
+      setBackingUp(false);
+    }
+  };
 
   const handleAdd = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -348,6 +361,51 @@ export const AdminSettingsManager = ({
             </button>
           </div>
         ))}
+      </div>
+
+      {/* SQLite Backup & Recovery Panel */}
+      <div className="pt-4 border-t border-white/10 space-y-4">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div>
+            <h3 className="text-lg font-black text-white uppercase flex items-center gap-2">
+              <Database className="w-5 h-5 text-cyber-cyan" /> SQLite Database Backups
+            </h3>
+            <p className="text-xs text-gray-400">
+              Create consistent online snapshots via SQLite backup API (also available via <code className="text-cyber-cyan">npm run db:backup</code>).
+            </p>
+          </div>
+          <button
+            type="button"
+            disabled={backingUp}
+            onClick={handleBackup}
+            className="px-4 py-2 rounded-xl bg-cyber-cyan text-cyber-bg text-xs font-black flex items-center gap-1.5 disabled:opacity-50"
+          >
+            <HardDriveDownload className="w-4 h-4" /> {backingUp ? 'Backing up...' : 'Create Backup Now'}
+          </button>
+        </div>
+
+        {backupMsg && (
+          <div className="p-3 rounded-xl bg-emerald-500/10 border border-emerald-500/30 text-xs text-emerald-300">
+            {backupMsg}
+          </div>
+        )}
+
+        {backups.length === 0 ? (
+          <div className="glass border border-white/10 rounded-xl p-6 text-center text-xs text-gray-500">
+            No SQLite snapshots created yet.
+          </div>
+        ) : (
+          <div className="space-y-2">
+            {backups.map((b) => (
+              <div key={b.fileName} className="glass border border-white/10 rounded-xl p-3.5 flex items-center justify-between text-xs">
+                <span className="font-mono text-white">{b.fileName}</span>
+                <span className="font-mono text-gray-400">
+                  {formatBytes(b.size)} • {new Date(b.createdAt).toLocaleString()}
+                </span>
+              </div>
+            ))}
+          </div>
+        )}
       </div>
     </div>
   );

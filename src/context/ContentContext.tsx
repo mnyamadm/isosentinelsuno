@@ -1,4 +1,4 @@
-import React, { createContext, useContext, useState, ReactNode, useEffect } from 'react';
+import React, { createContext, useContext, useState, ReactNode, useEffect, useRef } from 'react';
 import { NoteTopic, TopicCategory } from '../data/mockData';
 import {
   AppSettings,
@@ -12,6 +12,7 @@ import {
   DEFAULT_SITE_SETTINGS,
   deleteCategorySafe,
   deleteLessonRecord,
+  notifyContentUpdated,
   saveCategory,
   saveLesson,
   subscribeAssessments,
@@ -21,6 +22,7 @@ import {
   subscribePublicSettings,
   subscribeVideos,
 } from '../services/lmsService';
+import { reconcileProgressWithValidIds } from '../lib/progress';
 import { useAuth } from './AuthContext';
 
 interface ContentContextType {
@@ -38,6 +40,7 @@ interface ContentContextType {
   addLesson: (lesson: NoteTopic) => Promise<void>;
   deleteLesson: (lessonId: string) => Promise<void>;
   deleteTopic: (topicId: string) => Promise<void>;
+  refreshContent: () => void;
   isLoading: boolean;
   error: string | null;
 }
@@ -78,9 +81,25 @@ export const ContentProvider = ({ children }: { children: ReactNode }) => {
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
+  const hasLoadedLessonsRef = useRef(false);
+  const hasLoadedAssessmentsRef = useRef(false);
+  const latestLessonsRef = useRef<Lesson[]>([]);
+  const latestAssessmentsRef = useRef<Assessment[]>([]);
+
   useEffect(() => {
     setIsLoading(true);
     setError(null);
+    hasLoadedLessonsRef.current = false;
+    hasLoadedAssessmentsRef.current = false;
+
+    const runAuthoritativeReconciliation = () => {
+      if (!hasLoadedLessonsRef.current) return;
+      const validLessonIds = latestLessonsRef.current.map((l) => l.id);
+      const validQuizIds = hasLoadedAssessmentsRef.current
+        ? [...validLessonIds, ...latestAssessmentsRef.current.map((a) => a.id)]
+        : undefined;
+      reconcileProgressWithValidIds(validLessonIds, validQuizIds);
+    };
 
     const unsubs = [
       subscribePublicSettings((s) => setSiteSettings(s)),
@@ -99,16 +118,32 @@ export const ContentProvider = ({ children }: { children: ReactNode }) => {
       subscribeLessons(
         isAdmin,
         (items) => {
+          hasLoadedLessonsRef.current = true;
+          latestLessonsRef.current = items;
           setRawLessons(items);
+          setError(null);
           setIsLoading(false);
+          runAuthoritativeReconciliation();
         },
         (err) => {
+          // Do not clear rawLessons or reconcile local progress when lesson API fails
           setError(err.message);
           setIsLoading(false);
         }
       ),
       subscribeVideos(isAdmin, setVideos),
-      subscribeAssessments(isAdmin, setAssessments),
+      subscribeAssessments(
+        isAdmin,
+        (items) => {
+          hasLoadedAssessmentsRef.current = true;
+          latestAssessmentsRef.current = items;
+          setAssessments(items);
+          runAuthoritativeReconciliation();
+        },
+        () => {
+          // Preserve existing assessments/progress on transient assessment API error
+        }
+      ),
     ];
 
     return () => {
@@ -190,6 +225,10 @@ export const ContentProvider = ({ children }: { children: ReactNode }) => {
     await deleteCategorySafe(topicId);
   };
 
+  const refreshContent = () => {
+    notifyContentUpdated();
+  };
+
   return (
     <ContentContext.Provider
       value={{
@@ -207,6 +246,7 @@ export const ContentProvider = ({ children }: { children: ReactNode }) => {
         updateLesson,
         deleteLesson,
         deleteTopic,
+        refreshContent,
         isLoading,
         error,
       }}

@@ -1,13 +1,12 @@
 import React, { useState, useEffect } from 'react';
 import { Link, useLocation } from 'react-router-dom';
 import { motion, AnimatePresence } from 'motion/react';
-import { Shield, Menu, X, ChevronRight, Lock, User, LogIn } from 'lucide-react';
+import { Shield, Menu, X, ChevronRight, Lock } from 'lucide-react';
 import { cn } from '@/src/lib/utils';
 import { useAuth } from '../context/AuthContext';
 
 const NAV_LINKS = [
   { name: 'Home', path: '/' },
-  { name: 'Dashboard', path: '/dashboard' },
   { name: 'Notes', path: '/notes' },
   { name: 'Tutorial Videos', path: '/videos' },
   { name: 'Tutorial Qns', path: '/quizzes' },
@@ -19,7 +18,7 @@ export const Navbar = () => {
   const [isOpen, setIsOpen] = useState(false);
   const [scrolled, setScrolled] = useState(false);
   const location = useLocation();
-  const { user, isAdmin } = useAuth();
+  const { isAdmin } = useAuth();
 
   useEffect(() => {
     const handleScroll = () => setScrolled(window.scrollY > 20);
@@ -70,26 +69,8 @@ export const Navbar = () => {
           ))}
         </div>
 
-        {/* Desktop Auth & Admin Actions */}
+        {/* Desktop Admin Action */}
         <div className="hidden lg:flex items-center gap-2.5 shrink-0">
-          {user ? (
-            <Link
-              to="/profile"
-              className="px-3.5 py-2 rounded-xl bg-white/5 border border-white/10 hover:border-cyber-cyan/40 text-xs font-bold text-white flex items-center gap-1.5 transition"
-            >
-              <User className="w-3.5 h-3.5 text-cyber-cyan" />
-              Profile
-            </Link>
-          ) : (
-            <Link
-              to="/login"
-              className="px-3.5 py-2 rounded-xl bg-white/5 border border-white/10 hover:border-cyber-cyan/40 text-xs font-bold text-gray-200 hover:text-white flex items-center gap-1.5 transition"
-            >
-              <LogIn className="w-3.5 h-3.5 text-cyber-cyan" />
-              Student Login
-            </Link>
-          )}
-
           <Link
             to={adminTarget}
             className="px-3.5 py-2 rounded-xl bg-cyber-cyan/15 border border-cyber-cyan/50 hover:bg-cyber-cyan hover:text-cyber-bg text-xs font-black uppercase tracking-wider text-cyber-cyan flex items-center gap-1.5 transition shadow-[0_0_15px_rgba(0,242,255,0.18)]"
@@ -101,14 +82,6 @@ export const Navbar = () => {
 
         {/* Compact Mobile / Tablet Actions — Admin Button Always Visible */}
         <div className="flex lg:hidden items-center gap-2">
-          <Link
-            to={user ? '/profile' : '/login'}
-            className="px-2.5 py-1.5 rounded-lg bg-white/5 border border-white/10 text-[11px] font-bold text-gray-200 flex items-center gap-1"
-          >
-            {user ? <User className="w-3.5 h-3.5 text-cyber-cyan" /> : <LogIn className="w-3.5 h-3.5 text-cyber-cyan" />}
-            <span>{user ? 'Profile' : 'Login'}</span>
-          </Link>
-
           <Link
             to={adminTarget}
             className="px-2.5 py-1.5 rounded-lg bg-cyber-cyan/20 border border-cyber-cyan/60 text-[11px] font-black uppercase tracking-wider text-cyber-cyan flex items-center gap-1 shadow-[0_0_12px_rgba(0,242,255,0.2)]"
@@ -159,13 +132,6 @@ export const Navbar = () => {
                   className="w-full py-3 rounded-xl bg-cyber-cyan text-cyber-bg font-black text-xs uppercase tracking-widest flex items-center justify-center gap-2"
                 >
                   <Lock className="w-4 h-4" /> {adminLabel}
-                </Link>
-                <Link
-                  to={user ? '/profile' : '/login'}
-                  onClick={() => setIsOpen(false)}
-                  className="w-full py-3 rounded-xl bg-white/5 border border-white/10 text-white font-bold text-xs uppercase tracking-widest flex items-center justify-center gap-2"
-                >
-                  {user ? 'My Student Profile' : 'Student Login / Register'}
                 </Link>
               </div>
             </div>

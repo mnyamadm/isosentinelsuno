@@ -1,12 +1,13 @@
 import React, { useEffect, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
-import { ShieldCheck, Mail, Lock, User, Loader2, AlertTriangle, CheckCircle2, KeyRound, ArrowRight } from 'lucide-react';
+import { ShieldCheck, Mail, Lock, User, Loader2, AlertTriangle, CheckCircle2, KeyRound, ArrowRight, ShieldAlert } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
 import { apiRequest } from '../../services/lmsService';
 
 interface BootstrapStatus {
   initialized: boolean;
   lockedAt: string | null;
+  bootstrapSecretConfigured?: boolean;
 }
 
 export const AdminAuthPage = ({ mode }: { mode: 'login' | 'setup' | 'forgot' }) => {
@@ -16,6 +17,7 @@ export const AdminAuthPage = ({ mode }: { mode: 'login' | 'setup' | 'forgot' }) 
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [fullName, setFullName] = useState('');
+  const [bootstrapSecret, setBootstrapSecret] = useState('');
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [message, setMessage] = useState<string | null>(null);
@@ -40,7 +42,7 @@ export const AdminAuthPage = ({ mode }: { mode: 'login' | 'setup' | 'forgot' }) 
     setSubmitting(true);
     try {
       if (mode === 'forgot') {
-        setMessage('Administrator credentials are stored in your local SQLite database. Contact your primary administrator to reset access.');
+        setMessage('Administrator credentials are hashed with scrypt inside SQLite. Use the server-side command `npm run admin:create` to reset or recover an administrator.');
         return;
       }
       const res = await loginWithEmail(email, password);
@@ -65,10 +67,14 @@ export const AdminAuthPage = ({ mode }: { mode: 'login' | 'setup' | 'forgot' }) 
       if (password.length < 8) {
         throw new Error('Administrator password must be at least 8 characters long.');
       }
+      if (!bootstrapSecret.trim()) {
+        throw new Error('One-time ADMIN_BOOTSTRAP_SECRET is required.');
+      }
       await completeAdminBootstrap(
         fullName.trim() || 'ISOSENTINEL Administrator',
         email.trim(),
-        password
+        password,
+        bootstrapSecret
       );
       setMessage('First administrator created in SQLite and setup locked! Entering Admin Console...');
       setTimeout(() => navigate('/admin/dashboard', { replace: true }), 800);
@@ -100,7 +106,7 @@ export const AdminAuthPage = ({ mode }: { mode: 'login' | 'setup' | 'forgot' }) 
           </h1>
           <p className="text-xs text-gray-400 mt-1">
             {mode === 'setup'
-              ? 'One-time initialization to create the primary administrator account in SQLite.'
+              ? 'Protected one-time initialization to provision the primary administrator in SQLite.'
               : 'Restricted access for ISOSENTINEL curriculum directors and editors.'}
           </p>
         </div>
@@ -132,8 +138,46 @@ export const AdminAuthPage = ({ mode }: { mode: 'login' | 'setup' | 'forgot' }) 
                 Proceed to Admin Login <ArrowRight className="w-4 h-4" />
               </Link>
             </div>
+          ) : bootstrapStatus && bootstrapStatus.bootstrapSecretConfigured === false ? (
+            <div className="space-y-4 text-left">
+              <div className="p-4 rounded-2xl bg-amber-500/10 border border-amber-500/30 text-xs text-amber-200 flex items-start gap-2.5">
+                <ShieldAlert className="w-5 h-5 shrink-0 text-amber-400 mt-0.5" />
+                <div className="space-y-2">
+                  <p className="font-bold text-white">Web Bootstrap Protected</p>
+                  <p>
+                    Public web initialization is disabled until <code className="text-cyber-cyan">ADMIN_BOOTSTRAP_SECRET</code> is set in the server environment, or you create the first administrator directly on the server:
+                  </p>
+                  <pre className="p-2.5 rounded-lg bg-black/50 text-[11px] font-mono text-cyber-cyan overflow-x-auto">
+                    npm run admin:create
+                  </pre>
+                </div>
+              </div>
+              <Link
+                to="/admin/login"
+                className="w-full py-3.5 bg-white/5 border border-white/10 hover:border-cyber-cyan/40 text-white font-bold rounded-xl text-xs uppercase tracking-widest flex items-center justify-center gap-2"
+              >
+                Proceed to Admin Login <ArrowRight className="w-4 h-4" />
+              </Link>
+            </div>
           ) : (
             <form onSubmit={handleProvisionFirstAdmin} className="space-y-4">
+              <div>
+                <label className="block text-[10px] font-mono uppercase tracking-widest text-gray-400 mb-1.5">
+                  One-Time Bootstrap Secret
+                </label>
+                <div className="relative">
+                  <KeyRound className="w-4 h-4 text-cyber-pink absolute left-3.5 top-1/2 -translate-y-1/2" />
+                  <input
+                    type="password"
+                    required
+                    value={bootstrapSecret}
+                    onChange={(e) => setBootstrapSecret(e.target.value)}
+                    placeholder="ADMIN_BOOTSTRAP_SECRET"
+                    className="w-full bg-black/40 border border-white/10 rounded-xl pl-10 pr-4 py-3 text-sm text-white focus:border-cyber-cyan outline-none"
+                  />
+                </div>
+              </div>
+
               <div>
                 <label className="block text-[10px] font-mono uppercase tracking-widest text-gray-400 mb-1.5">
                   Administrator Name

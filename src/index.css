@@ -1,5 +1,5 @@
+@import url('https://fonts.googleapis.com/css2?family=DM+Sans:ital,opsz,wght@0,9..40,400..700;1,9..40,400..700&family=IBM+Plex+Mono:wght@400;500;600&family=Inter:wght@300;400;500;600;700&family=JetBrains+Mono:wght@400;500;600&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&family=Source+Serif+4:ital,opsz,wght@0,8..60,400..700;1,8..60,400..700&family=Space+Grotesk:wght@300;400;500;600;700&display=swap');
 @import "tailwindcss";
-@import url('https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&family=JetBrains+Mono:wght@400;500;600&family=Space+Grotesk:wght@300;400;500;600;700&display=swap');
 
 @theme {
   --font-sans: "Space Grotesk", "Inter", ui-sans-serif, system-ui, sans-serif;
@@ -53,50 +53,74 @@
   }
 
   .prose-cyber h1 {
-    @apply text-4xl md:text-5xl font-black uppercase tracking-tighter mb-20 text-white border-b-8 border-cyber-cyan pb-8 text-center mx-auto block w-fit;
+    @apply text-3xl md:text-4xl font-black tracking-tight mt-10 mb-6 text-white border-b border-cyber-cyan/30 pb-4 scroll-mt-28;
   }
 
   .prose-cyber h2 {
-    @apply text-xl md:text-2xl font-black uppercase tracking-[0.2em] mt-24 mb-10 text-white border-b border-white/10 pb-4;
+    @apply text-xl md:text-2xl font-bold tracking-tight mt-10 mb-4 text-white border-b border-white/10 pb-3 scroll-mt-28;
   }
 
   .prose-cyber h3 {
-    @apply text-lg font-bold mt-16 mb-8 text-cyber-cyan tracking-tight;
+    @apply text-lg font-bold mt-7 mb-3 text-cyber-cyan tracking-tight scroll-mt-28;
+  }
+
+  .prose-cyber h4 {
+    @apply text-base font-bold mt-5 mb-2 text-slate-200 tracking-tight scroll-mt-28;
   }
 
   .prose-cyber p {
-    @apply mb-10 text-slate-400 leading-relaxed text-lg;
+    @apply mb-5 text-slate-300 leading-relaxed;
   }
 
-  .prose-cyber ul, .prose-cyber ol {
-    @apply my-10 space-y-6 list-none pl-0;
+  .prose-cyber ul:not([data-type="taskList"]),
+  .prose-cyber ol {
+    @apply my-5 space-y-2.5 list-none pl-0;
   }
 
-  .prose-cyber li {
-    @apply relative pl-12 py-2 text-slate-300 before:absolute before:left-0 before:top-2 before:w-8 before:h-8 before:bg-white/5 before:border before:border-white/10 before:rounded-lg before:flex before:items-center before:justify-center before:text-[10px] before:font-black before:text-cyber-cyan;
+  .prose-cyber ul:not([data-type="taskList"]) > li,
+  .prose-cyber ol > li {
+    @apply relative pl-10 py-1 text-slate-300 before:absolute before:left-0 before:top-1 before:w-6 before:h-6 before:bg-white/5 before:border before:border-white/10 before:rounded-md before:flex before:items-center before:justify-center before:text-[10px] before:font-black before:text-cyber-cyan;
   }
 
-  .prose-cyber ol li {
+  .prose-cyber ol {
+    counter-reset: cyber-counter;
+  }
+
+  .prose-cyber ol > li {
     counter-increment: cyber-counter;
   }
-  .prose-cyber ol li::before {
+
+  .prose-cyber ol > li::before {
     content: counter(cyber-counter);
   }
 
-  .prose-cyber ul li::before {
-    content: "✓";
+  .prose-cyber ul:not([data-type="taskList"]) > li::before {
+    content: "•";
+  }
+
+  .prose-cyber ul[data-type="taskList"] {
+    @apply my-5 space-y-2 list-none pl-0;
+  }
+
+  .prose-cyber ul[data-type="taskList"] > li::before {
+    content: none;
+    display: none;
   }
 
   .prose-cyber strong {
-    @apply text-cyber-cyan font-bold tracking-tight;
+    @apply text-white font-bold;
+  }
+
+  .prose-cyber code:not(pre code) {
+    @apply px-1.5 py-0.5 rounded bg-white/10 text-cyber-cyan font-mono text-[0.875em];
   }
 
   .prose-cyber blockquote {
-    @apply my-12 p-8 bg-gradient-to-br from-cyber-cyan/10 to-transparent border-l-4 border-cyber-cyan rounded-r-2xl italic text-lg text-white shadow-[0_0_30px_rgba(0,242,255,0.05)];
+    @apply my-6 px-5 py-4 bg-cyber-cyan/5 border-l-4 border-cyber-cyan rounded-r-xl italic text-slate-200;
   }
 
   .prose-cyber hr {
-    @apply my-16 border-t border-white/5;
+    @apply my-8 border-t border-white/10;
   }
 }
 
@@ -134,6 +158,7 @@
 /* Custom Scrollbar */
 ::-webkit-scrollbar {
   width: 8px;
+  height: 8px;
 }
 ::-webkit-scrollbar-track {
   background: #030712;
@@ -146,13 +171,17 @@
   background: #334155;
 }
 
-/* Word-like Document Canvas Styling */
+/* Rich Content Canvas Styling */
 .tiptap-word-canvas .ProseMirror {
   outline: none;
-  min-height: 620px;
+  min-height: 460px;
   color: #e2e8f0;
   line-height: 1.75;
   font-size: 1rem;
+}
+
+.tiptap-word-canvas.compact-canvas .ProseMirror {
+  min-height: 130px;
 }
 
 .tiptap-word-canvas .ProseMirror p.is-editor-empty:first-child::before {
@@ -164,31 +193,44 @@
 }
 
 .tiptap-word-canvas .ProseMirror h1 {
-  font-size: 2rem;
+  font-size: 1.85rem;
   font-weight: 800;
-  margin: 1.5rem 0 0.75rem;
+  margin: 1.25rem 0 0.7rem;
   color: #ffffff;
   border-bottom: 1px solid rgba(0, 242, 255, 0.25);
   padding-bottom: 0.4rem;
 }
 
 .tiptap-word-canvas .ProseMirror h2 {
-  font-size: 1.5rem;
+  font-size: 1.45rem;
   font-weight: 700;
-  margin: 1.25rem 0 0.6rem;
+  margin: 1.15rem 0 0.55rem;
   color: #00f2ff;
 }
 
 .tiptap-word-canvas .ProseMirror h3 {
-  font-size: 1.2rem;
+  font-size: 1.18rem;
   font-weight: 700;
-  margin: 1rem 0 0.5rem;
+  margin: 0.95rem 0 0.45rem;
   color: #f8fafc;
 }
 
-.tiptap-word-canvas .ProseMirror ul {
+.tiptap-word-canvas .ProseMirror h4 {
+  font-size: 1.02rem;
+  font-weight: 700;
+  margin: 0.85rem 0 0.35rem;
+  color: #cbd5e1;
+}
+
+.tiptap-word-canvas .ProseMirror ul:not([data-type="taskList"]) {
   list-style-type: disc;
   padding-left: 1.5rem;
+  margin: 0.75rem 0;
+}
+
+.tiptap-word-canvas .ProseMirror ul[data-type="taskList"] {
+  list-style: none;
+  padding-left: 0;
   margin: 0.75rem 0;
 }
 
@@ -241,10 +283,11 @@
 }
 
 .tiptap-word-canvas .ProseMirror img {
+  display: block;
   max-width: 100%;
   height: auto;
   border-radius: 0.75rem;
-  margin: 1rem 0;
+  margin: 0.75rem 0;
   border: 1px solid rgba(255, 255, 255, 0.12);
 }
 
@@ -253,3 +296,8 @@
   text-decoration: underline;
 }
 
+.tiptap-word-canvas .ProseMirror hr {
+  border: none;
+  border-top: 1px solid rgba(255, 255, 255, 0.12);
+  margin: 1.5rem 0;
+}

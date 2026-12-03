@@ -12,11 +12,10 @@ import {
   ArrowRight,
   Loader2,
   Eye,
-  Lock,
 } from 'lucide-react';
-import { Link, useNavigate } from 'react-router-dom';
+import { useNavigate } from 'react-router-dom';
 import { cn } from '@/src/lib/utils';
-import { markQuizPassed, markCertificateEarned } from '@/src/lib/progress';
+import { getDeviceId, markQuizPassed, markCertificateEarned, useProgress, updateUserName } from '@/src/lib/progress';
 import { useAuth } from '@/src/context/AuthContext';
 import { apiRequest } from '@/src/services/lmsService';
 import {
@@ -35,6 +34,7 @@ interface AssessmentProps {
 export const Assessment = ({ assessmentId, topicTitle, lessonId }: AssessmentProps) => {
   const navigate = useNavigate();
   const { user, profile } = useAuth();
+  const progress = useProgress();
 
   const [isActive, setIsActive] = useState(false);
   const [loading, setLoading] = useState(true);
@@ -42,7 +42,7 @@ export const Assessment = ({ assessmentId, topicTitle, lessonId }: AssessmentPro
   const [questions, setQuestions] = useState<AssessmentQuestionPublic[]>([]);
   const [currentStep, setCurrentStep] = useState(0);
   const [answers, setAnswers] = useState<Record<string, string | string[]>>({});
-  const [studentName, setStudentName] = useState(profile?.fullName || user?.displayName || '');
+  const [studentName, setStudentName] = useState(profile?.fullName || user?.displayName || progress.name || '');
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [startedAt, setStartedAt] = useState<number>(Date.now());
@@ -60,8 +60,8 @@ export const Assessment = ({ assessmentId, topicTitle, lessonId }: AssessmentPro
   const [showReview, setShowReview] = useState(false);
 
   useEffect(() => {
-    setStudentName(profile?.fullName || user?.displayName || '');
-  }, [profile, user]);
+    setStudentName((prev) => prev || profile?.fullName || user?.displayName || progress.name || '');
+  }, [profile, user, progress.name]);
 
   useEffect(() => {
     if (!assessmentId) {
@@ -94,10 +94,14 @@ export const Assessment = ({ assessmentId, topicTitle, lessonId }: AssessmentPro
   };
 
   const handleSubmit = async () => {
-    if (!assessmentId || !user) return;
+    if (!assessmentId) return;
     setSubmitting(true);
     setError(null);
     try {
+      const cleanedName = studentName.trim() || profile?.fullName || user?.displayName || 'Security Learner';
+      if (studentName.trim()) {
+        await updateUserName(studentName.trim());
+      }
       const timeTaken = Math.max(1, Math.round((Date.now() - startedAt) / 1000));
       const graded = await apiRequest<{
         score: number;
@@ -110,16 +114,18 @@ export const Assessment = ({ assessmentId, topicTitle, lessonId }: AssessmentPro
         certificate: CertificateRecord | null;
       }>(`/api/assessments/${assessmentId}/submit`, {
         method: 'POST',
+        requireAuthToken: Boolean(user),
         body: JSON.stringify({
           answers,
           timeTaken,
-          studentName: studentName.trim() || profile?.fullName || user.displayName || 'Security Professional',
+          visitorId: getDeviceId(),
+          studentName: cleanedName,
         }),
       });
       setResult(graded);
       if (graded.passed) {
-        if (lessonId) await markQuizPassed(lessonId, user.uid);
-        await markQuizPassed(assessmentId, user.uid);
+        if (lessonId) await markQuizPassed(lessonId);
+        await markQuizPassed(assessmentId);
         if (graded.certificate) {
           await markCertificateEarned({
             id: graded.certificate.id,
@@ -166,27 +172,18 @@ export const Assessment = ({ assessmentId, topicTitle, lessonId }: AssessmentPro
         <h2 className="text-3xl font-bold mb-3">{assessment?.title || topicTitle} Assessment</h2>
         <p className="text-gray-400 max-w-xl mx-auto mb-8 text-sm">
           {questions.length} server-graded questions • Pass with{' '}
-          <span className="text-cyber-cyan font-bold">{assessment?.passingScore || 70}%</span> or higher to earn a verified credential.
+          <span className="text-cyber-cyan font-bold">{assessment?.passingScore || 70}%</span> or higher to earn a verified credential. No account required.
         </p>
 
-        {!user ? (
-          <Link
-            to="/login"
-            className="inline-flex items-center gap-2 px-8 py-4 rounded-xl bg-cyber-cyan text-cyber-bg font-black text-xs uppercase tracking-widest"
-          >
-            <Lock className="w-4 h-4" /> Sign In to Start Graded Assessment
-          </Link>
-        ) : (
-          <button
-            onClick={() => {
-              setStartedAt(Date.now());
-              setIsActive(true);
-            }}
-            className="px-10 py-4 bg-cyber-cyan text-cyber-bg font-black rounded-xl hover:shadow-[0_0_30px_rgba(0,242,255,0.4)] transition-all inline-flex items-center gap-2"
-          >
-            START ASSESSMENT <ArrowRight className="w-5 h-5" />
-          </button>
-        )}
+        <button
+          onClick={() => {
+            setStartedAt(Date.now());
+            setIsActive(true);
+          }}
+          className="px-10 py-4 bg-cyber-cyan text-cyber-bg font-black rounded-xl hover:shadow-[0_0_30px_rgba(0,242,255,0.4)] transition-all inline-flex items-center gap-2"
+        >
+          START ASSESSMENT <ArrowRight className="w-5 h-5" />
+        </button>
       </div>
     );
   }

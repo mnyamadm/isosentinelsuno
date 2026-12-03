@@ -6,7 +6,7 @@ export const Footer = () => {
     <footer className="relative mt-20 border-t border-white/10 bg-gradient-to-b from-cyber-bg to-cyber-card p-12 overflow-hidden">
       <div className="absolute inset-0 bg-gradient-to-t from-cyber-cyan/10 to-transparent pointer-events-none" />
       <div className="absolute bottom-0 left-1/2 -translate-x-1/2 w-full h-[1px] bg-gradient-to-r from-transparent via-cyber-cyan to-transparent glow-cyan opacity-30" />
-      
+
       <div className="container mx-auto grid grid-cols-1 md:grid-cols-4 gap-12 relative z-10">
         <div className="col-span-1 md:col-span-2">
           <Link to="/" className="flex items-center gap-2 mb-6 group">
@@ -20,9 +20,9 @@ export const Footer = () => {
           </p>
           <div className="flex gap-4">
             {[Github, Twitter, Linkedin].map((Icon, i) => (
-              <a 
+              <a
                 key={i}
-                href="#" 
+                href="#"
                 className="w-10 h-10 rounded-lg flex items-center justify-center border border-white/10 hover:border-cyber-cyan hover:text-cyber-cyan hover:bg-cyber-cyan/5 transition-all group"
               >
                 <Icon className="w-5 h-5 group-hover:scale-110 transition-transform" />
@@ -38,7 +38,6 @@ export const Footer = () => {
               { label: 'Notes & Curriculum', to: '/notes' },
               { label: 'Tutorial Videos', to: '/videos' },
               { label: 'Practice Quizzes', to: '/quizzes' },
-              { label: 'Student Dashboard', to: '/dashboard' },
               { label: 'Verify Certificate', to: '/verify-certificate' },
             ].map((item) => (
               <li key={item.to}>
@@ -55,8 +54,6 @@ export const Footer = () => {
           <h4 className="text-white font-bold mb-6 text-sm uppercase tracking-widest">Portals & Support</h4>
           <ul className="space-y-4">
             {[
-              { label: 'Student Login', to: '/login' },
-              { label: 'Create Account', to: '/register' },
               { label: 'Admin Portal', to: '/admin/login' },
               { label: 'First Admin Setup', to: '/admin/setup' },
               { label: 'Contact Academy', to: '/contact' },

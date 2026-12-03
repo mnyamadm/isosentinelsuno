@@ -1,7 +1,4 @@
 import { useState, useEffect } from 'react';
-import { useAuth } from '../context/AuthContext';
-import { apiRequest } from '../services/lmsService';
-import { CertificateRecord, StudentProgressRecord } from '../types/lms';
 
 export interface CertificateData {
   id: string;
@@ -25,10 +22,23 @@ const DEVICE_ID_KEY = 'cyber_sentinel_device_id';
 export const getDeviceId = () => {
   let id = localStorage.getItem(DEVICE_ID_KEY);
   if (!id) {
-    id = 'user_' + Math.random().toString(36).substring(2, 11);
+    id = 'visitor_' + Math.random().toString(36).substring(2, 11);
     localStorage.setItem(DEVICE_ID_KEY, id);
   }
   return id;
+};
+
+const normalizeUniqueStringArray = (val: unknown): string[] => {
+  if (!Array.isArray(val)) return [];
+  const seen = new Set<string>();
+  const out: string[] = [];
+  for (const item of val) {
+    if (typeof item === 'string' && item && !seen.has(item)) {
+      seen.add(item);
+      out.push(item);
+    }
+  }
+  return out;
 };
 
 const getRawProgress = (): UserProgressStat => {
@@ -43,10 +53,24 @@ const getRawProgress = (): UserProgressStat => {
     return initial;
   }
   try {
-    return JSON.parse(data);
+    const parsed = JSON.parse(data) as Partial<UserProgressStat>;
+    return {
+      completedNotes: normalizeUniqueStringArray(parsed?.completedNotes),
+      passedQuizzes: normalizeUniqueStringArray(parsed?.passedQuizzes),
+      certificatesEarned: Array.isArray(parsed?.certificatesEarned) ? parsed.certificatesEarned : [],
+      ...(typeof parsed?.name === 'string' ? { name: parsed.name } : {}),
+    };
   } catch {
     return { completedNotes: [], passedQuizzes: [], certificatesEarned: [] };
   }
+};
+
+const arraysEqual = (a: string[], b: string[]): boolean => {
+  if (a.length !== b.length) return false;
+  for (let i = 0; i < a.length; i++) {
+    if (a[i] !== b[i]) return false;
+  }
+  return true;
 };
 
 const saveLocalProgress = (progress: UserProgressStat) => {
@@ -54,45 +78,94 @@ const saveLocalProgress = (progress: UserProgressStat) => {
   window.dispatchEvent(new Event('storage-update'));
 };
 
-async function syncProgressToServer(uid: string | null, completedNotes: string[], passedQuizzes: string[]) {
-  if (!uid) return;
-  try {
-    await apiRequest(`/api/students/${uid}/progress`, {
-      method: 'POST',
-      body: JSON.stringify({
-        completedLessonIds: Array.from(new Set(completedNotes)).slice(0, 500),
-        passedAssessmentIds: Array.from(new Set(passedQuizzes)).slice(0, 500),
-      }),
-    });
-  } catch {
-    // Keep local state resilient if offline
-  }
-}
-
 export const getProgress = async (): Promise<UserProgressStat> => {
   return getRawProgress();
 };
 
-export const markNoteComplete = async (noteId: string, uid?: string | null) => {
+export const markNoteComplete = async (noteId: string) => {
+  if (!noteId) return;
   const p = getRawProgress();
   if (!p.completedNotes.includes(noteId)) {
     p.completedNotes.push(noteId);
     saveLocalProgress(p);
   }
-  if (uid) {
-    await syncProgressToServer(uid, p.completedNotes, p.passedQuizzes);
-  }
 };
 
-export const markQuizPassed = async (noteId: string, uid?: string | null) => {
+export const markQuizPassed = async (noteId: string) => {
+  if (!noteId) return;
   const p = getRawProgress();
   if (!p.passedQuizzes.includes(noteId)) {
     p.passedQuizzes.push(noteId);
     saveLocalProgress(p);
   }
-  if (uid) {
-    await syncProgressToServer(uid, p.completedNotes, p.passedQuizzes);
+};
+
+export const removeLessonFromProgress = (lessonId: string, associatedAssessmentIds: string[] = []): boolean => {
+  if (!lessonId) return false;
+  const p = getRawProgress();
+  const removeQuizSet = new Set([lessonId, ...associatedAssessmentIds.filter(Boolean)]);
+  const nextCompleted = p.completedNotes.filter((id) => id !== lessonId);
+  const nextQuizzes = p.passedQuizzes.filter((id) => !removeQuizSet.has(id));
+
+  const changed = !arraysEqual(p.completedNotes, nextCompleted) || !arraysEqual(p.passedQuizzes, nextQuizzes);
+  saveLocalProgress({
+    ...p,
+    completedNotes: nextCompleted,
+    passedQuizzes: nextQuizzes,
+  });
+  return changed;
+};
+
+export const reconcileProgressWithValidIds = (
+  validLessonIds: Iterable<string>,
+  validQuizIds?: Iterable<string>
+): boolean => {
+  const p = getRawProgress();
+  const validLessonSet = new Set(validLessonIds);
+  const nextCompleted = p.completedNotes.filter((id) => validLessonSet.has(id));
+
+  let nextQuizzes = p.passedQuizzes;
+  if (validQuizIds !== undefined) {
+    const validQuizSet = new Set(validQuizIds);
+    nextQuizzes = p.passedQuizzes.filter((id) => validQuizSet.has(id));
   }
+
+  const changed = !arraysEqual(p.completedNotes, nextCompleted) || !arraysEqual(p.passedQuizzes, nextQuizzes);
+  if (changed) {
+    saveLocalProgress({
+      ...p,
+      completedNotes: nextCompleted,
+      passedQuizzes: nextQuizzes,
+    });
+  }
+  return changed;
+};
+
+export const countValidCompletedNotes = (
+  completedNotes: string[],
+  validLessons: ReadonlyArray<{ id: string }>
+): number => {
+  const validSet = new Set(validLessons.map((l) => l.id));
+  const matched = new Set<string>();
+  for (const id of completedNotes) {
+    if (validSet.has(id)) matched.add(id);
+  }
+  return matched.size;
+};
+
+export const countValidPassedQuizzes = (
+  passedQuizzes: string[],
+  validLessons: ReadonlyArray<{ id: string }>,
+  validAssessments: ReadonlyArray<{ id: string }>
+): number => {
+  const validSet = new Set<string>();
+  for (const l of validLessons) validSet.add(l.id);
+  for (const a of validAssessments) validSet.add(a.id);
+  const matched = new Set<string>();
+  for (const id of passedQuizzes) {
+    if (validSet.has(id)) matched.add(id);
+  }
+  return matched.size;
 };
 
 export const markCertificateEarned = async (certData: CertificateData) => {
@@ -110,9 +183,7 @@ export const updateUserName = async (name: string) => {
 };
 
 export const useProgress = () => {
-  const { user } = useAuth();
   const [progress, setProgress] = useState<UserProgressStat>(getRawProgress());
-  const uid = user?.uid || null;
 
   useEffect(() => {
     const handleUpdate = () => {
@@ -121,52 +192,11 @@ export const useProgress = () => {
     window.addEventListener('storage-update', handleUpdate);
     window.addEventListener('storage', handleUpdate);
 
-    let active = true;
-    const syncRemote = async () => {
-      if (!uid) return;
-      try {
-        const local = getRawProgress();
-        await syncProgressToServer(uid, local.completedNotes, local.passedQuizzes);
-        const res = await apiRequest<{
-          progress: StudentProgressRecord | null;
-          certificates: CertificateRecord[];
-        }>(`/api/students/${uid}/progress`);
-        if (!active) return;
-
-        const remoteCerts: CertificateData[] = (res.certificates || [])
-          .filter((c) => c.verificationStatus !== 'revoked')
-          .map((c) => ({
-            id: c.id,
-            certificateId: c.certificateId,
-            topicTitle: c.courseTitle || 'Assessment Credential',
-            score: Number(c.score || 0),
-            dateIssued: c.issueDate || new Date().toISOString(),
-            userName: c.studentName || 'Security Professional',
-          }));
-
-        setProgress((prev) => ({
-          ...prev,
-          completedNotes: Array.from(
-            new Set([...(res.progress?.completedLessonIds || []), ...prev.completedNotes])
-          ),
-          passedQuizzes: Array.from(
-            new Set([...(res.progress?.passedAssessmentIds || []), ...prev.passedQuizzes])
-          ),
-          certificatesEarned: remoteCerts.length > 0 ? remoteCerts : prev.certificatesEarned,
-        }));
-      } catch {
-        // Fallback cleanly to local progress
-      }
-    };
-
-    void syncRemote();
-
     return () => {
-      active = false;
       window.removeEventListener('storage-update', handleUpdate);
       window.removeEventListener('storage', handleUpdate);
     };
-  }, [uid]);
+  }, []);
 
-  return { ...progress, userId: uid || getDeviceId() };
+  return { ...progress, userId: getDeviceId() };
 };
